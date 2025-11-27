@@ -263,3 +263,129 @@ test_that("label_power10 magnitude_only handles edge cases correctly", {
   expect_identical(text_results[3], "10^-3") # 0.001 = 1.0 x 10^-3
   expect_identical(text_results[4], "10^-2") # 0.01 = 1.0 x 10^-2
 })
+test_that("label_power10 handles NA values correctly", {
+  labeller <- label_power10()
+
+  # Test with NA values in the vector
+  values <- c(NA, 1000, NA)
+  result <- labeller(values)
+
+  expect_true(is.expression(result))
+  expect_identical(length(result), 3L)
+
+  # First and third elements should be NA (check by identical to NA)
+  expect_identical(result[[1]], NA)
+  expect_identical(result[[3]], NA)
+
+  # Middle value should be formatted normally
+  expect_false(identical(result[[2]], NA))
+  text_result <- deparse(result[[2]])
+  expect_identical(text_result, "1 %*% 10^3")
+
+  # Test with magnitude_only = TRUE
+  labeller_magnitude <- label_power10(magnitude_only = TRUE)
+  result_magnitude <- labeller_magnitude(values)
+
+  expect_true(is.expression(result_magnitude))
+  expect_identical(result_magnitude[[1]], NA)
+  expect_identical(result_magnitude[[3]], NA)
+  expect_false(identical(result_magnitude[[2]], NA))
+  expect_identical(deparse(result_magnitude[[2]]), "10^3")
+
+  # Test with all NA values
+  all_na <- c(NA, NA, NA)
+  result_all_na <- labeller(all_na)
+
+  expect_true(all(sapply(seq_along(result_all_na), function(i) identical(result_all_na[[i]], NA))))
+
+  # Test that non-NA values in mixed vector still work correctly
+  mixed <- c(100, NA, 1000, NA, 10000)
+  result_mixed <- labeller(mixed)
+
+  expect_identical(result_mixed[[2]], NA)
+  expect_identical(result_mixed[[4]], NA)
+  expect_false(identical(result_mixed[[1]], NA))
+  expect_false(identical(result_mixed[[3]], NA))
+  expect_false(identical(result_mixed[[5]], NA))
+})
+
+test_that("label_power10 mult_sign parameter works correctly", {
+  # Test with default "times" multiplication sign
+  labeller_times <- label_power10(mult_sign = "times")
+  labeller_cdot <- label_power10(mult_sign = "cdot")
+
+  values <- c(1000, 10000)
+  result_times <- labeller_times(values)
+  result_cdot <- labeller_cdot(values)
+
+  expect_true(is.expression(result_times))
+  expect_true(is.expression(result_cdot))
+
+  # Convert to text for comparison
+  text_times <- sapply(result_times, deparse)
+  text_cdot <- sapply(result_cdot, deparse)
+
+  # Times should use %*% operator
+  expect_identical(text_times[1], "1 %*% 10^3")
+  expect_identical(text_times[2], "1 %*% 10^4")
+
+  # Cdot should use %.% operator
+  expect_identical(text_cdot[1], "1 %.% 10^3")
+  expect_identical(text_cdot[2], "1 %.% 10^4")
+
+  # Test with non-integer mantissa
+  values2 <- c(2500, 3500)
+  result_times2 <- labeller_times(values2)
+  result_cdot2 <- labeller_cdot(values2)
+
+  text_times2 <- sapply(result_times2, deparse)
+  text_cdot2 <- sapply(result_cdot2, deparse)
+
+  expect_identical(text_times2[1], "2.5 %*% 10^3")
+  expect_identical(text_cdot2[1], "2.5 %.% 10^3")
+
+  # Test that invalid mult_sign throws an error
+  expect_error(
+    label_power10(mult_sign = "invalid"),
+    regexp = "must be one of"
+  )
+})
+
+
+test_that("label_power10 ggplot2 compat test", {
+  p1 <- ggplot(
+    data.frame(x = 1:5, y = c(1, 50000, 75000, 100000, 200000)),
+    aes(x, y)
+  ) +
+    geom_point() +
+    scale_y_continuous(labels = label_power10())
+  expect_no_error(p1)
+  vdiffr::expect_doppelganger("1_power_10_ggplot2_base", p1)
+
+  p2 <- ggplot(
+    data.frame(x = 1:5, y = c(1, 50000, 75000, 100000, 200000)),
+    aes(x, y)
+  ) +
+    geom_point() +
+    scale_y_continuous(labels = label_power10(decimal.mark = ",", digits = 2, suffix = " CFU"))
+  expect_no_error(p2)
+  vdiffr::expect_doppelganger("1_power_10_ggplot2_extra", p2)
+
+  p3 <- ggplot(
+    data.frame(x = 1:5, y = c(1000, 10000, 100000, 1000000, 10000000)),
+    aes(x, y)
+  ) +
+    geom_point() +
+    scale_y_log10(labels = label_power10(magnitude_only = TRUE))
+  expect_no_error(p3)
+  vdiffr::expect_doppelganger("1_power_10_ggplot2_magnitude_only", p3)
+
+  p4 <- ggplot(
+    data.frame(x = 1:5, y = c(1, 50000, 75000, 100000, 200000)),
+    aes(x, y)
+  ) +
+    geom_point() +
+    scale_y_continuous(labels = label_power10(mult_sign = "cdot"))
+  expect_no_error(p4)
+  vdiffr::expect_doppelganger("1_power_10_ggplot2_cdot", p4)
+})

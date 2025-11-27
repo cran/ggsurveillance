@@ -8,7 +8,7 @@
 align_dates_seasonal(
   x,
   dates_from = NULL,
-  date_resolution = c("week", "isoweek", "epiweek", "day", "month"),
+  date_resolution = c("week", "isoweek", "isoweek_exact", "epiweek", "day", "month"),
   start = NULL,
   target_year = NULL,
   drop_leap_week = TRUE
@@ -20,7 +20,7 @@ align_and_bin_dates_seasonal(
   n = 1,
   population = 1,
   fill_gaps = FALSE,
-  date_resolution = c("week", "isoweek", "epiweek", "day", "month"),
+  date_resolution = c("week", "isoweek", "isoweek_exact", "epiweek", "day", "month"),
   start = NULL,
   target_year = NULL,
   drop_leap_week = TRUE,

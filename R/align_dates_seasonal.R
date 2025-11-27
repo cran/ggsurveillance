@@ -69,8 +69,9 @@
 #'
 #' @export
 align_dates_seasonal <- function(
-    x, dates_from = NULL, date_resolution = c("week", "isoweek", "epiweek", "day", "month"),
-    start = NULL, target_year = NULL, drop_leap_week = TRUE) {
+  x, dates_from = NULL, date_resolution = c("week", "isoweek", "isoweek_exact", "epiweek", "day", "month"),
+  start = NULL, target_year = NULL, drop_leap_week = TRUE
+) {
   date_resolution <- rlang::arg_match(date_resolution)
 
   # Enframe if vector supplied
@@ -149,9 +150,10 @@ align_dates_seasonal <- function(
 #' @export
 
 align_and_bin_dates_seasonal <- function(
-    x, dates_from, n = 1, population = 1, fill_gaps = FALSE,
-    date_resolution = c("week", "isoweek", "epiweek", "day", "month"),
-    start = NULL, target_year = NULL, drop_leap_week = TRUE, .groups = "drop") {
+  x, dates_from, n = 1, population = 1, fill_gaps = FALSE,
+  date_resolution = c("week", "isoweek", "isoweek_exact", "epiweek", "day", "month"),
+  start = NULL, target_year = NULL, drop_leap_week = TRUE, .groups = "drop"
+) {
   # Check here for better error message
   date_resolution <- rlang::arg_match(date_resolution)
 
