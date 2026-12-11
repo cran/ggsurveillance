@@ -14,7 +14,7 @@
 #'   * `"day"` (default): Line drawn based on the specified day for each visible year.
 #'   * `"week"` or `"isoweek"`: Line drawn based on the Monday of the specified week for each visible year.
 #'  (e.g., "W01" for new year or "W40" for start of influenza season)
-#'   * `"epiweek"`: same as week, but the line is drawn one day earlier (Sunday).
+#'   * `"epiweek"`: Line drawn based on the Sunday of the specified epiweek (US CDC).
 #' @param just Numeric offset in days (justification). Shifts the lines from the year break date.
 #' Defaults to `-0.5` for `day`, which shifts the line by half a day so it falls
 #'  between December 31 and January 1 by default.
@@ -120,15 +120,14 @@ StatLineYear <- ggplot2::ggproto("StatLineYear", Stat,
     break_type <- rlang::arg_match0(break_type, c("day", "week", "isoweek", "epiweek"))
 
     # isoweek and epiweek defaults
+    week_start <- 1
     if (break_type == "isoweek") { # ISO
       break_type <- "week"
     }
     if (break_type == "epiweek") { # US
       break_type <- "week"
-      # Set default
-      just <- just %||% -3.5
-      # Move to one day earlier
-      just <- just - 1
+      # Weeks start on Sunday
+      week_start <- 7
     }
 
     # Set just if NULL
@@ -147,7 +146,7 @@ StatLineYear <- ggplot2::ggproto("StatLineYear", Stat,
     }
 
     range <- trans$inverse(sel_scale$range$range)
-    year <- .calc_visible_years(range, year_break, break_type)
+    year <- .calc_visible_years(range, year_break, break_type, week_start)
 
     # TODO: Use ggplot trans
     if (inherits(sel_scale, "ScaleContinuousDatetime")) {
@@ -173,8 +172,8 @@ StatLineYear <- ggplot2::ggproto("StatLineYear", Stat,
                                 break_type = c("day", "week"), week_start = 1) {
   break_type <- rlang::arg_match0(break_type, c("day", "week"))
 
-  # Gets years covered by the axis
-  year_range <- lubridate::year(range)
+  # Gets years covered by the axis, plus neighbouring years for safety
+  year_range <- (lubridate::year(range[1]) - 1):(lubridate::year(range[2]) + 1)
 
   if (break_type == "day") {
     # Convert week to MM-DD
@@ -187,7 +186,7 @@ StatLineYear <- ggplot2::ggproto("StatLineYear", Stat,
     }
 
     # Convert years back to date or datetime and then numeric for ggplot
-    years <- year_range[1]:year_range[2] |>
+    years <- year_range |>
       paste0("-", year_break) |>
       lubridate::as_date()
   } else if (break_type == "week") {
@@ -202,10 +201,8 @@ StatLineYear <- ggplot2::ggproto("StatLineYear", Stat,
       abort(cli::format_warning("`year_break` must be a valid date in week format (e.g., 'W07')."))
     }
 
-    # Convert years back using isoweek specification
-    years <- year_range[1]:year_range[2] |>
-      paste0("-", year_break, "-1") |>
-      ISOweek::ISOweek2date()
+    week <- as.numeric(stringr::str_sub(year_break, 2)) # Strip W from week (e.g. W12)
+    years <- .calc_date_from_week(year_range, week, week_start)
   }
 
   # Filter visible year breaks
@@ -225,7 +222,6 @@ StatLineYear <- ggplot2::ggproto("StatLineYear", Stat,
 
 .calc_mm_dd_from_week <- function(week) { # week as W01
   # Use 2024 since it is a leap year starting on Monday (2024-01-01).
-  paste0("2024-", week, "-1") |>
-    ISOweek::ISOweek2date() |>
+  .calc_date_from_week(2024, as.numeric(stringr::str_sub(week, 2))) |>
     format(format = "%m-%d")
 }

@@ -42,6 +42,28 @@ test_that("bin_by_date date coercion works with .coerce_to_date", {
   }
 })
 
+test_that(".coerce_to_date keeps missing values in character dates", {
+  expected <- as.Date(c("2024-03-04", NA))
+
+  expect_no_warning(expect_identical(.coerce_to_date(c("2024-03-04", NA)), expected))
+  expect_no_warning(expect_identical(.coerce_to_date(c("2024-03", NA)), as.Date(c("2024-03-01", NA))))
+  expect_no_warning(expect_identical(.coerce_to_date(c("2024-W10", NA)), expected))
+  expect_no_warning(expect_identical(.coerce_to_date(c("2024-W10-1", NA)), expected))
+})
+
+test_that("bin_by_date counts missing character week dates in their own bin", {
+  df <- data.frame(date = c("2024-W10", "2024-W12", NA), cases = c(2, 3, 1))
+
+  result <- bin_by_date(df, date, n = cases)
+  expect_identical(result$date, as.Date(c("2024-03-04", "2024-03-18", NA)))
+  expect_identical(result$n, c(2, 3, 1))
+
+  # Gap filling adds the empty week and keeps the NA bin
+  result <- bin_by_date(df, date, n = cases, fill_gaps = TRUE)
+  expect_identical(result$date, as.Date(c("2024-03-04", "2024-03-11", "2024-03-18", NA)))
+  expect_identical(result$n, c(2, 0, 3, 1))
+})
+
 test_that("bin_by_date handles different date resolutions correctly", {
   dates <- seq(as.Date("2023-01-01"), as.Date("2024-12-31"), by = "day") # 2 years: 2023-2024
   df <- data.frame(date = dates, cases = 1)
@@ -291,4 +313,35 @@ test_that("bin_by_date fill_gaps works with grouped data", {
     bin_by_date(dates_from = date, n = cases, date_resolution = "week")
 
   expect_identical(nrow(result_grouped_no_fill), 5L) # Original data only
+})
+
+test_that("bin_by_date bins ISO week text into epiweeks", {
+  # Week text is always ISO: 2026-W01 starts on Monday 2025-12-29, which is in epiweek 2025-W53
+  df <- data.frame(week = c("2025-W52", "2026-W01", "2026-W02"))
+  result <- bin_by_date(df, dates_from = week, date_resolution = "epiweek")
+
+  expect_equal(result$week, as.Date(c("2025-12-21", "2025-12-28", "2026-01-04")))
+  expect_equal(result$n, c(1, 1, 1))
+})
+
+test_that("bin_by_date reads week text as ISO weeks for other week starts", {
+  # ISO 2026 has a week 53; Thursday bins must not merge W53 and W01
+  df <- data.frame(week = c("2026-W52", "2026-W53", "2027-W01", "2027-W02"))
+  result <- bin_by_date(df, dates_from = week, date_resolution = "week", week_start = 4)
+
+  expect_equal(as.numeric(diff(result$week)), c(7, 7, 7))
+})
+
+test_that(".coerce_to_date reads week text as ISO 8601 week dates", {
+  # ISO: week 1 contains 4 January, day 1 is Monday
+  expect_equal(.coerce_to_date("2026-W01"), as.Date("2025-12-29"))
+  expect_equal(.coerce_to_date("2026-W01-1"), as.Date("2025-12-29"))
+  expect_equal(.coerce_to_date("2026-W01-3"), as.Date("2025-12-31"))
+})
+
+test_that("bin_by_date accepts expressions for n and population", {
+  df <- data.frame(d = as.Date("2024-01-01") + 0:3, cases = 1:4, pop = 1000)
+  res <- bin_by_date(df, d, n = cases * 2, population = pop / 100)
+  expect_equal(res$n, 20)
+  expect_equal(res$incidence, 2)
 })

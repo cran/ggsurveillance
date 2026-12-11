@@ -69,9 +69,8 @@
 #'
 #' @export
 align_dates_seasonal <- function(
-  x, dates_from = NULL, date_resolution = c("week", "isoweek", "isoweek_exact", "epiweek", "day", "month"),
-  start = NULL, target_year = NULL, drop_leap_week = TRUE
-) {
+    x, dates_from = NULL, date_resolution = c("week", "isoweek", "epiweek", "day", "month"),
+    start = NULL, target_year = NULL, drop_leap_week = TRUE) {
   date_resolution <- rlang::arg_match(date_resolution)
 
   # Enframe if vector supplied
@@ -150,10 +149,9 @@ align_dates_seasonal <- function(
 #' @export
 
 align_and_bin_dates_seasonal <- function(
-  x, dates_from, n = 1, population = 1, fill_gaps = FALSE,
-  date_resolution = c("week", "isoweek", "isoweek_exact", "epiweek", "day", "month"),
-  start = NULL, target_year = NULL, drop_leap_week = TRUE, .groups = "drop"
-) {
+    x, dates_from, n = 1, population = 1, fill_gaps = FALSE,
+    date_resolution = c("week", "isoweek", "epiweek", "day", "month"),
+    start = NULL, target_year = NULL, drop_leap_week = TRUE, .groups = "drop") {
   # Check here for better error message
   date_resolution <- rlang::arg_match(date_resolution)
 
@@ -170,6 +168,18 @@ align_and_bin_dates_seasonal <- function(
 
 .is_current_season <- function(season) (season == (sort(season) |> utils::tail(n = 1)))
 
+# Season label, e.g. "2023/24", from the year and the period (week, month or day of year) of a date
+.format_season_label <- function(year, period, start) {
+  # for start=1 (no break within year) only return the year
+  if (start <= 1) {
+    return(as.character(year))
+  }
+  # Start season in the previous year if before start (i.e. January 2024 can belong to 2023/2024 season)
+  season_start <- year - (as.numeric(period) < start)
+  # Create season label with zero padding (2006/07)
+  stringr::str_c(season_start, "/", stringr::str_pad((season_start + 1) %% 100, width = 2, pad = "0"))
+}
+
 .align_dates_seasonal_week <- function(df, dates_from, start = 28, target_year = 2024, drop_leap_week = TRUE) {
   # Make R CMD Check happy, prevent global var
   season <- current_season <- NULL
@@ -179,23 +189,18 @@ align_and_bin_dates_seasonal <- function(
       year = lubridate::isoyear({{ dates_from }}),
       week = lubridate::isoweek({{ dates_from }}) |>
         stringr::str_pad(width = 2, side = "left", pad = "0"),
-      year_week = paste0(year, "-W", week),
-      # binned_date = ISOweek::ISOweek2date(paste(year_week, "-1))),
-      date_aligned = paste0(ifelse(as.numeric(week) >= start, target_year, target_year + 1), "-W", week, "-1") |>
-        ISOweek::ISOweek2date(),
-      season = case_when(
-        # Only full years, if start = 1
-        start <= 1 ~ paste0(year),
-        # End of year
-        as.numeric(week) >= start ~ paste0(year, "/", (year + 1) %% 100),
-        # Beginning of following year
-        T ~ paste0(year - 1, "/", year %% 100)
+      # str_c() propagates NA, unlike paste0()
+      year_week = stringr::str_c(year, "-W", week),
+      date_aligned = .calc_date_from_week(
+        ifelse(as.numeric(week) >= start, target_year, target_year + 1), as.numeric(week),
+        week_start = 1
       ),
+      season = .format_season_label(year, week, start),
       # use arrange for current/last season
       current_season = .is_current_season(season),
       .after = {{ dates_from }}
     ) |>
-    dplyr::filter(!(drop_leap_week & week == 53 & !current_season))
+    dplyr::filter(is.na(week) | !(drop_leap_week & week == 53 & !current_season))
 }
 
 .align_dates_seasonal_epiweek <- function(df, dates_from, start = 28, target_year = 2024, drop_leap_week = TRUE) {
@@ -207,23 +212,18 @@ align_and_bin_dates_seasonal <- function(
       year = lubridate::epiyear({{ dates_from }}),
       epiweek = lubridate::epiweek({{ dates_from }}) |>
         stringr::str_pad(width = 2, side = "left", pad = "0"),
-      # binned_date = ISOweek::ISOweek2date(paste(year_week, "-1))),
-      year_week = paste0(year, "-W", epiweek),
-      date_aligned = paste0(ifelse(as.numeric(epiweek) >= start, target_year, target_year + 1), "-W", epiweek, "-1") |>
-        ISOweek::ISOweek2date(),
-      season = case_when(
-        # Only full years, if start = 1
-        start <= 1 ~ paste0(year),
-        # End of year
-        as.numeric(epiweek) >= start ~ paste0(year, "/", (year + 1) %% 100),
-        # Beginning of following year
-        T ~ paste0(year - 1, "/", year %% 100)
+      # str_c() propagates NA, unlike paste0()
+      year_week = stringr::str_c(year, "-W", epiweek),
+      date_aligned = .calc_date_from_week(
+        ifelse(as.numeric(epiweek) >= start, target_year, target_year + 1), as.numeric(epiweek),
+        week_start = 7
       ),
+      season = .format_season_label(year, epiweek, start),
       # use arrange for current/last season
       current_season = .is_current_season(season),
       .after = {{ dates_from }}
     ) |>
-    dplyr::filter(!(drop_leap_week & epiweek == 53 & !current_season))
+    dplyr::filter(is.na(epiweek) | !(drop_leap_week & epiweek == 53 & !current_season))
 }
 
 
@@ -236,19 +236,14 @@ align_and_bin_dates_seasonal <- function(
       year = lubridate::year({{ dates_from }}),
       month = lubridate::month({{ dates_from }}) |>
         stringr::str_pad(width = 2, side = "left", pad = "0"),
-      year_month = paste0(year, "-", month),
+      # str_c() propagates NA, unlike paste0()
+      year_month = stringr::str_c(year, "-", month),
       # binned_date = lubridate::as_date()(paste(year_month, "-1))),
-      date_aligned = paste0(ifelse(as.numeric(month) >= start, target_year, target_year + 1), "-", month, "-1") |>
+      date_aligned = stringr::str_c(
+        ifelse(as.numeric(month) >= start, target_year, target_year + 1), "-", month, "-1"
+      ) |>
         lubridate::as_date(),
-      # if start <= 1
-      season = case_when(
-        # Only full years, if start = 1
-        start <= 1 ~ paste0(year),
-        # End of year
-        as.numeric(month) >= start ~ paste0(year, "/", (year + 1) %% 100),
-        # Beginning of following year
-        T ~ paste0(year - 1, "/", year %% 100)
-      ),
+      season = .format_season_label(year, month, start),
       # use arrange for current/last season
       current_season = .is_current_season(season),
       .after = {{ dates_from }}
@@ -264,20 +259,21 @@ align_and_bin_dates_seasonal <- function(
       year = lubridate::year({{ dates_from }}),
       # Replace with better logic -> leap year
       dayofyear = lubridate::yday({{ dates_from }}),
-      date_aligned = {{ dates_from }} %m+% lubridate::years((target_year - year)),
-      # if start <= 1
-      season = case_when(
-        # Only full years, if start = 1
-        start <= 1 ~ paste0(year),
-        # End of year
-        as.numeric(dayofyear) >= start ~ paste0(year, "/", (year + 1) %% 100),
-        # Beginning of following year
-        T ~ paste0(year - 1, "/", year %% 100)
+      date_aligned = {{ dates_from }} %m+% lubridate::years(
+        ifelse(dayofyear >= start, target_year, target_year + 1) - year
       ),
+      season = .format_season_label(year, dayofyear, start),
       # use arrange for current/last season
       current_season = .is_current_season(season),
       .after = {{ dates_from }}
     )
+}
+
+# Start date of a week: week 1 contains 4 January, weeks start on week_start
+# (1 = Monday for ISO weeks, 7 = Sunday for epiweeks)
+.calc_date_from_week <- function(year, week, week_start = 1) {
+  lubridate::make_date(year, 1, 4) |>
+    lubridate::floor_date("week", week_start = week_start) + lubridate::weeks(week - 1)
 }
 
 .coerce_to_date <- function(dates) {
@@ -286,18 +282,22 @@ align_and_bin_dates_seasonal <- function(
   year_week_day_pattern <- "^\\d{4}-W\\d{2}-\\d{1}$"
   year_week_pattern <- "^\\d{4}-W\\d{2}$"
 
-  if (lubridate::is.Date(dates)) {
+  if (lubridate::is.Date(dates) || lubridate::is.POSIXct(dates)) {
     return(dates)
-  } else if (all(lubridate::is.POSIXct(dates), na.rm = TRUE)) {
-    return(lubridate::as_datetime(dates))
-  } else if (is.character(dates) && all(stringr::str_detect(dates, date_iso_pattern), na.rm = TRUE)) {
-    return(lubridate::as_date(dates))
-  } else if (is.character(dates) && all(stringr::str_detect(dates, year_month_pattern), na.rm = TRUE)) {
-    return(lubridate::ym(dates))
-  } else if (is.character(dates) && all(stringr::str_detect(dates, year_week_day_pattern), na.rm = TRUE)) {
-    return(ISOweek::ISOweek2date(dates))
-  } else if (is.character(dates) && all(stringr::str_detect(dates, year_week_pattern), na.rm = TRUE)) {
-    return(ISOweek::ISOweek2date(paste0(dates, "-1")))
+  }
+  if (!is.character(dates)) {
+    cli::cli_abort("Not a valid date column.")
+  }
+
+  if (all(stringr::str_detect(dates, date_iso_pattern), na.rm = TRUE)) {
+    lubridate::as_date(dates)
+  } else if (all(stringr::str_detect(dates, year_month_pattern), na.rm = TRUE)) {
+    lubridate::ym(dates)
+  } else if (all(stringr::str_detect(dates, year_week_day_pattern), na.rm = TRUE)) {
+    ISOweek::ISOweek2date(dates)
+  } else if (all(stringr::str_detect(dates, year_week_pattern), na.rm = TRUE)) {
+    # str_c() returns NA, when dates is NA
+    ISOweek::ISOweek2date(stringr::str_c(dates, "-1"))
   } else {
     cli::cli_abort("Not a valid date column.")
   }

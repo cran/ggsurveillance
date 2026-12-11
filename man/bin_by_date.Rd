@@ -21,14 +21,16 @@ Supported date formats are \code{date} and \code{datetime} and also commonly use
 \itemize{
 \item ISO dates \code{"2024-03-09"}
 \item Month \code{"2024-03"}
-\item Week \code{"2024-W09"} or \code{"2024-W09-1"}
+\item ISO weeks \code{"2024-W09"} or \code{"2024-W09-1"}
 }}
 
 \item{dates_from}{Column name containing the dates to bin. Used when x is a data.frame.}
 
-\item{n}{Numeric column with case counts (or weights). Supports quoted and unquoted column names.}
+\item{n}{Numeric column with case counts (or weights). Supports quoted and unquoted column names
+or an expression (e.g. \code{cases * 2}).}
 
-\item{population}{A number or a numeric column with the population size. Used to calculate the incidence.}
+\item{population}{A number, a numeric column (quoted or unquoted) or an expression (e.g. \code{pop / 1e5})
+with the population size. Used to calculate the incidence.}
 
 \item{fill_gaps}{Logical; If \code{TRUE}, gaps in the time series will be filled with 0 cases.
 Useful for ensuring complete time series without missing periods. Defaults to \code{FALSE}.}
@@ -71,7 +73,7 @@ The function performs several key operations:
 \enumerate{
 \item \strong{Date coercion}: Converts the date column to proper Date format
 \item \strong{Gap filling} (optional): Generates complete temporal sequences to fill missing time periods with zeros
-\item \strong{Date binning}: Rounds dates to the specified resolution using \code{\link[lubridate:round_date]{lubridate::floor_date()}}
+\item \strong{Date binning}: Rounds dates to the specified resolution using \code{\link[lubridate:floor_date]{lubridate::floor_date()}}
 \item \strong{Weight and population handling}: Processes count weights and population denominators
 \item \strong{Aggregation}: Groups by binned dates and sums weights to get counts and incidence
 }

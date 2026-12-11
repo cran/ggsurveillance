@@ -44,22 +44,13 @@ Re-export from the scales package.
 \item Can be used to overwrite the default locale of date labels.
 \item \code{label_date_short()} only labels part of the dates, when they change,
 i.e. year is only labelled when the year changes.
-\item See \code{\link[scales:label_date]{scales::label_date()}} and \code{\link[scales:label_date]{scales::label_date_short()}} for more details.
+\item See \code{\link[scales:label_date]{scales::label_date()}} and \code{\link[scales:label_date_short]{scales::label_date_short()}} for more details.
 }
 }
 \examples{
 library(tidyr)
 library(outbreaks)
 library(ggplot2)
-
-# Change locale of date labels to Italian
-sars_canada_2003 |> # SARS dataset from outbreaks
-  pivot_longer(starts_with("cases"), names_prefix = "cases_", names_to = "origin") |>
-  ggplot(aes(x = date, weight = value, fill = origin)) +
-  geom_epicurve(date_resolution = "week") +
-  scale_x_date(labels = label_date("\%B \%Y", locale = "it"), date_breaks = "1 month") +
-  scale_y_cases_5er() +
-  theme_classic()
 
 # label_date_short()
 sars_canada_2003 |> # SARS dataset from outbreaks
@@ -70,4 +61,14 @@ sars_canada_2003 |> # SARS dataset from outbreaks
   scale_y_cases_5er() +
   theme_classic()
 
+\dontshow{if (Sys.info()[["sysname"]] != "Darwin") withAutoprint(\{ # examplesIf}
+# Change locale of date labels to Italian
+sars_canada_2003 |> # SARS dataset from outbreaks
+  pivot_longer(starts_with("cases"), names_prefix = "cases_", names_to = "origin") |>
+  ggplot(aes(x = date, weight = value, fill = origin)) +
+  geom_epicurve(date_resolution = "week") +
+  scale_x_date(labels = label_date("\%B \%Y", locale = "it"), date_breaks = "1 month") +
+  scale_y_cases_5er() +
+  theme_classic()
+\dontshow{\}) # examplesIf}
 }

@@ -8,7 +8,7 @@
 align_dates_seasonal(
   x,
   dates_from = NULL,
-  date_resolution = c("week", "isoweek", "isoweek_exact", "epiweek", "day", "month"),
+  date_resolution = c("week", "isoweek", "epiweek", "day", "month"),
   start = NULL,
   target_year = NULL,
   drop_leap_week = TRUE
@@ -20,7 +20,7 @@ align_and_bin_dates_seasonal(
   n = 1,
   population = 1,
   fill_gaps = FALSE,
-  date_resolution = c("week", "isoweek", "isoweek_exact", "epiweek", "day", "month"),
+  date_resolution = c("week", "isoweek", "epiweek", "day", "month"),
   start = NULL,
   target_year = NULL,
   drop_leap_week = TRUE,
@@ -33,7 +33,7 @@ Supported date formats are \code{date} and \code{datetime} and also commonly use
 \itemize{
 \item ISO dates \code{"2024-03-09"}
 \item Month \code{"2024-03"}
-\item Week \code{"2024-W09"} or \code{"2024-W09-1"}
+\item ISO weeks \code{"2024-W09"} or \code{"2024-W09-1"}
 }}
 
 \item{dates_from}{Column name containing the dates to align and bin. Used when x is a data.frame.}
@@ -63,9 +63,11 @@ are dropped if they are not in the most recent season. Set to \code{FALSE} to re
 Dropping week 53 from historical data is the most common approach. Otherwise historical data for week 53 would
 map to week 52 if the target season has no leap week, resulting in a doubling of the case counts.}
 
-\item{n}{Numeric column with case counts (or weights). Supports quoted and unquoted column names.}
+\item{n}{Numeric column with case counts (or weights). Supports quoted and unquoted column names
+or an expression (e.g. \code{cases * 2}).}
 
-\item{population}{A number or a numeric column with the population size. Used to calculate the incidence.}
+\item{population}{A number, a numeric column (quoted or unquoted) or an expression (e.g. \code{pop / 1e5})
+with the population size. Used to calculate the incidence.}
 
 \item{fill_gaps}{Logical; If \code{TRUE}, gaps in the time series will be filled with 0 cases.
 Useful for ensuring complete time series without missing periods. Defaults to \code{FALSE}.}
